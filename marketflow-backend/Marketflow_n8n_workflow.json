@@ -1,0 +1,466 @@
+{
+  "name": "Marketflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "new-order",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "http://localhost:5173"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        416
+      ],
+      "id": "f748e411-1ec7-41e9-9177-b350fb469413",
+      "name": "Order webhook",
+      "webhookId": "d8af3502-15f8-4750-90bd-e55c35b8a067"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst order = $input.first().json.body;\n\nlet errors = [];\n\nif (!order.orderId || typeof order.orderId !== 'string') {\n  errors.push(\"Order ID is missing or invalid\");\n}\n\nif (!order.customerName || typeof order.customerName !== 'string') {\n  errors.push(\"Customer name is missing or invalid\");\n}\n\nif (!Array.isArray(order.products) || order.products.length === 0) {\n  errors.push(\"No products in order\");\n} else {\n  for (const product of order.products) {\n    if (!Number.isInteger(product.productId) || product.productId <= 0) {\n      errors.push(\"Invalid product ID\");\n    }\n\n    if (!Number.isInteger(product.quantity) || product.quantity <= 0) {\n      errors.push(\"Invalid product quantity\");\n    }\n\n    if (typeof product.price !== 'number' || !Number.isFinite(product.price) || product.price <= 0) {\n      errors.push(\"Invalid product price\");\n    }\n  }\n}\n\nreturn [{\n  json: {\n    ...order,\n    valid: errors.length === 0,\n    errors: errors\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        416
+      ],
+      "id": "bd9f3819-7648-46a0-98dd-12153abd73a7",
+      "name": "validate order"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "282ad24e-fa8c-4492-a9e3-39b543ebc779",
+              "leftValue": "={{$json.valid}}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        416
+      ],
+      "id": "22d504db-8f6d-4cfe-b6f6-b7c52431b016",
+      "name": "order validation"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    status: \"REJECTED\",\n    reason: $input.first().json.errors\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        512
+      ],
+      "id": "66038154-76b9-4256-ba78-bd65c13d78c2",
+      "name": "ord-val error"
+    },
+    {
+      "parameters": {
+        "jsCode": "const order = $input.first().json;\n\nreturn [{\n  json: {\n    customerName: order.customerName,\n    total: order.total,\n    paymentStatus: \"FAILED\",\n    status: \"PAYMENT_FAILED\",\n    message: \"Payment unsuccessful. Inventory was not changed.\"\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        416
+      ],
+      "id": "0337bfa8-ba2d-4536-9c6e-84fd45bfc2de",
+      "name": "payment failed"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "8ebc50f3-d575-46af-89d5-1d0d21d12587",
+              "leftValue": "={{$json.paymentStatus}}",
+              "rightValue": "SUCCESS",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        896,
+        320
+      ],
+      "id": "ed3031f4-6565-4881-95dd-b8e9cdda44ff",
+      "name": "payment success"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ {\n  \"success\": true,\n  \"orderId\": $(\"process payment\").first().json.orderId,\n  \"customerName\": $(\"process payment\").first().json.customerName,\n  \"status\": $(\"process payment\").first().json.status,\n  \"paymentStatus\": $(\"process payment\").first().json.paymentStatus,\n  \"transactionId\": $(\"process payment\").first().json.transactionId,\n  \"message\": \"Order placed successfully\"\n} }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1568,
+        128
+      ],
+      "id": "266ff66c-0f8f-4902-923d-909bfe6afba6",
+      "name": "success response"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ {\n  \"success\": false,\n  \"status\": \"DUPLICATE_ORDER\",\n  \"message\": \"An order with this ID already exists\"\n} }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1792,
+        224
+      ],
+      "id": "a52f9b78-7d81-4bf7-b0bb-b34e6e9b8fff",
+      "name": "duplicate order"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ {\n  \"success\": false,\n  \"status\": \"INSUFFICIENT_STOCK\",\n  \"unavailableProducts\": $json.result.unavailableProducts,\n  \"message\": \"One or more products have insufficient stock\"\n} }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1792,
+        416
+      ],
+      "id": "33f97d43-65ba-40c1-9bf4-be9824ff5a60",
+      "name": "insufficient stock response"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ {\n  \"success\": false,\n  \"status\": $json.status,\n  \"errors\": $json.reason,\n  \"message\": \"Order validation failed\"\n} }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        896,
+        512
+      ],
+      "id": "f64e3c3a-4c34-40bd-81ca-c232bb53e015",
+      "name": "validation error"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ {\n  \"success\": false,\n  \"orderId\": $(\"process payment\").first().json.orderId,\n  \"status\": $json.status,\n  \"paymentStatus\": $json.paymentStatus,\n  \"message\": $json.message\n} }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1344,
+        416
+      ],
+      "id": "9ef2f90b-39bf-4d08-931e-4c34b891579e",
+      "name": "payment failure"
+    },
+    {
+      "parameters": {
+        "jsCode": "const order = $input.first().json;\n\nconst paymentSuccessful = true;\n\nif (!paymentSuccessful) {\n  return [{\n    json: {\n      ...order,\n      paymentStatus: \"FAILED\",\n      status: \"PAYMENT_FAILED\",\n      reason: \"Payment was unsuccessful\"\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    ...order,\n    paymentStatus: \"SUCCESS\",\n    status: \"PAID\",\n    transactionId: \"TXN-1001\"\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        320
+      ],
+      "id": "99336976-daf8-4344-a5f8-a1add55a9ffb",
+      "name": "process payment"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT process_marketflow_order($1::jsonb) AS result;",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($json)] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        1120,
+        224
+      ],
+      "id": "cbf42549-49a6-4f01-8545-1277ff2ec622",
+      "name": "Execute a SQL query3",
+      "credentials": {
+        "postgres": {
+          "id": "G8gYGb9fTEqscIb0",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "64bb7897-fd32-4d37-a6bb-17279c327066",
+              "leftValue": "={{ String($json.result.success).trim() === 'true' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1344,
+        224
+      ],
+      "id": "7ce2fe30-bed1-4e7a-88a8-5c8065570bec",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "64cb7d35-3622-4fdc-aa1c-be74484c0028",
+              "leftValue": "={{ String($json.result.duplicate).trim() === 'true' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1568,
+        320
+      ],
+      "id": "6f11fc57-7ee7-45d7-8e4b-2761cd4ec357",
+      "name": "If1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Order webhook": {
+      "main": [
+        [
+          {
+            "node": "validate order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "validate order": {
+      "main": [
+        [
+          {
+            "node": "order validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "order validation": {
+      "main": [
+        [
+          {
+            "node": "process payment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ord-val error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ord-val error": {
+      "main": [
+        [
+          {
+            "node": "validation error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "payment failed": {
+      "main": [
+        [
+          {
+            "node": "payment failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "payment success": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query3",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "payment failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "process payment": {
+      "main": [
+        [
+          {
+            "node": "payment success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query3": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "success response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "duplicate order",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "insufficient stock response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "71cd4706-badb-4a33-8e7a-d8f617d050ca",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "fbfa7dfdc836c0596ab4335d3dccece79673ef027d26ed4ea96ffe9fab4fc03c"
+  },
+  "nodeGroups": [],
+  "id": "sb6ojvDbyb5jgA9G",
+  "tags": []
+}
