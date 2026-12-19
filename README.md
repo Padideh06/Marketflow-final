@@ -67,3 +67,43 @@ The n8n workflow is provided as a JSON export. When importing it into another n8
 - Do not share database credentials or API secrets.
 - The n8n workflow requires a working n8n instance.
 - The frontend requires a configured backend webhook.
+
+## Testing Guide
+
+The following test cases can be used to verify the main functionality of MarketFlow.
+
+### 1. Successful Order
+- Open the MarketFlow website.
+- Select a product and enter a valid quantity.
+- Enter the customer name and submit the order.
+- **Expected result:** The order is created successfully, payment is marked as successful, and product inventory is updated.
+
+### 2. Duplicate Order
+- Send an order request using an order ID that has already been processed.
+- **Expected result:** The backend returns `DUPLICATE_ORDER` and prevents the same order from being processed twice.
+
+### 3. Insufficient Stock
+- Request a quantity greater than the available inventory.
+- **Expected result:** The backend returns an insufficient-stock response. No inventory is deducted.
+
+### 4. Payment Failure
+- In the n8n workflow, temporarily configure the `Process Payment` simulation to return `false`.
+- Publish the workflow and submit a new order.
+- **Expected result:** The backend returns `PAYMENT_FAILED`, and inventory remains unchanged.
+- Restore the payment simulation to `true` and publish the workflow after testing.
+
+### 5. Input Validation
+- Send an invalid order request directly to the production webhook, for example, an order with an empty customer name.
+- **Expected result:** The backend rejects the request with `REJECTED` and returns a validation error.
+
+### API Testing
+
+The production webhook endpoint is:
+
+`https://padideh.app.n8n.cloud/webhook/new-order`
+
+- HTTP method: `POST`
+- Content-Type: `application/json`
+- API testing can be performed using Postman or cURL.
+
+**Note:** The React frontend performs client-side validation, so certain invalid inputs must be tested directly through the API to verify backend validation independently.
